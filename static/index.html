@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LicitaBusca</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topo">
+    <h1>LicitaBusca</h1>
+    <p>Seleção de editais do PNCP. Software não traz computador, mouse nem teclado.</p>
+  </header>
+
+  <main>
+    <form id="filtros" class="painel">
+      <div id="perfis" class="perfis" role="radiogroup" aria-label="Tipo de licitação"></div>
+
+      <label class="campo" for="texto">
+        <span>Detalhe</span>
+        <input id="texto" name="texto" maxlength="240" placeholder="Ex.: ponto eletrônico, gestão escolar">
+      </label>
+
+      <div class="grade">
+        <label class="campo" for="dataInicial">
+          <span>Publicação de</span>
+          <input id="dataInicial" name="dataInicial" type="date" required>
+        </label>
+        <label class="campo" for="dataFinal">
+          <span>até</span>
+          <input id="dataFinal" name="dataFinal" type="date" required>
+        </label>
+        <label class="campo" for="uf">
+          <span>Estado</span>
+          <select id="uf" name="uf">
+            <option value="">Todos</option>
+          </select>
+        </label>
+        <label class="campo" for="valorMin">
+          <span>Valor mínimo</span>
+          <input id="valorMin" name="valorMin" type="number" min="0" step="1000" placeholder="Sem mínimo">
+        </label>
+        <label class="campo" for="valorMax">
+          <span>Valor máximo</span>
+          <input id="valorMax" name="valorMax" type="number" min="0" step="1000" placeholder="Sem máximo">
+        </label>
+        <label class="campo" for="competicaoMax">
+          <span>Competição até</span>
+          <select id="competicaoMax" name="competicaoMax">
+            <option value="baixa">Só baixa</option>
+            <option value="media">Até média</option>
+            <option value="alta" selected>Qualquer</option>
+          </select>
+        </label>
+        <label class="campo" for="dificuldadeMax">
+          <span>Dificuldade até</span>
+          <select id="dificuldadeMax" name="dificuldadeMax">
+            <option value="facil">Mais fáceis</option>
+            <option value="media">Até média</option>
+            <option value="dificil" selected>Qualquer</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="modalidades" class="checks"></div>
+
+      <div class="rodape">
+        <label class="check-linha" for="somenteAbertas">
+          <input id="somenteAbertas" name="somenteAbertas" type="checkbox" checked>
+          <span>Só propostas ainda abertas</span>
+        </label>
+        <button id="buscar" type="submit">Buscar editais</button>
+      </div>
+      <p id="estado" class="estado" role="status"></p>
+      <p class="nota">A busca lê todas as publicações do período, sem pular página. Pode demorar. O valor é o teto do contrato.</p>
+    </form>
+
+    <section id="saida" class="saida" aria-live="polite">
+      <div class="vazio">
+        <h2>Escolha o objeto e busque</h2>
+        <p>Os editais compatíveis aparecem aqui, com teto, competição e dificuldade.</p>
+      </div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
