@@ -1,0 +1,2 @@
+# O LicitaBusca usa só a biblioteca padrão do Python.
+# Este arquivo existe para o Render concluir o build.

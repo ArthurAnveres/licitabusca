@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import uuid
@@ -291,10 +292,12 @@ class Aplicacao(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    servidor = ThreadingHTTPServer(("127.0.0.1", PORTA), Aplicacao)
+    porta = int(os.environ.get("PORT", PORTA))
+    host = "0.0.0.0" if "PORT" in os.environ else "127.0.0.1"
+    servidor = ThreadingHTTPServer((host, porta), Aplicacao)
     hoje = datetime.now().strftime("%Y-%m-%d")
     semana = (datetime.now() - timedelta(days=6)).strftime("%Y-%m-%d")
-    print(f"LicitaBusca em http://127.0.0.1:{PORTA}")
+    print(f"LicitaBusca em http://{host}:{porta}")
     print(f"Período sugerido na tela: {semana} até {hoje}")
     try:
         servidor.serve_forever()
