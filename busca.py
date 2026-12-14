@@ -167,7 +167,7 @@ def _aceitar(edital, capa, itens, pedido, perfil_id, confirmados, descartes) -> 
     if leitura.decisao != "relevante":
         descartes.append(_resumir_descarte(edital, leitura))
         return True
-    nota = avaliar(edital, itens or [], leitura)
+    nota = avaliar(edital, itens or [], leitura, perfil_id)
     if pedido["somente_abertas"] and nota["diasRestantes"] is not None and nota["diasRestantes"] < 0:
         return False
     if not _passa_faixa(nota["competicaoFaixa"], pedido["competicao_max"], ["baixa", "media", "alta"]):
@@ -230,9 +230,9 @@ def _resumo(lidas: int, compativeis: int, pegadinhas: int, perfil: str, total: i
     else:
         texto += f". {compativeis} combinam com {perfil.lower()}."
     if pegadinhas == 1:
-        texto += " 1 parecia relacionada e foi cortada porque o objeto é outro, como equipamento ou insumo."
+        texto += " 1 edital parecido ficou de fora."
     elif pegadinhas:
-        texto += f" {pegadinhas} pareciam relacionadas e foram cortadas porque o objeto é outro, como equipamento ou insumo."
+        texto += f" {pegadinhas} editais parecidos ficaram de fora."
     if aviso:
         texto += " " + aviso
     return texto

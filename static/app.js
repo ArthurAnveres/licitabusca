@@ -104,8 +104,20 @@ function listaItens(itens, titulo) {
   return `<p class="itens"><strong>${titulo}</strong></p><ul class="itens">${linhas}</ul>`;
 }
 
+function faixaLucro(item) {
+  if (!item.lucroInformado) return "Sem estimativa";
+  const minimo = dinheiro(item.lucroMin, true);
+  const maximo = dinheiro(item.lucroMax, true);
+  return minimo === maximo ? minimo : `${minimo} – ${maximo}`;
+}
+
 function cartao(item) {
-  const valorExtra = item.srp ? "Teto de registro de preços, não é pedido firme." : "Teto estimado do contrato, não é lucro.";
+  const valorExtra = item.srp ? "Registro de preços. A compra sai sob demanda." : "Valor publicado no edital.";
+  const lucroExtra = !item.lucroInformado
+    ? "O edital não publica o valor."
+    : item.srp
+      ? "Faixa sobre uma parte do registro, depois de desconto e custo."
+      : "Faixa depois de desconto, imposto e custo de entrega.";
   const origem = item.linkOrigem
     ? `<a href="${escapar(item.linkOrigem)}" target="_blank" rel="noreferrer">Portal de origem</a>`
     : "";
@@ -116,9 +128,14 @@ function cartao(item) {
     <p class="orgao">${escapar(item.orgao)}${item.municipio ? " · " + escapar(item.municipio) : ""}</p>
     <div class="medidas">
       <div class="medida">
-        <span>Teto do contrato</span>
+        <span>Valor do edital</span>
         <strong>${escapar(dinheiro(item.valor, item.valorInformado))}</strong>
         <small>${valorExtra}</small>
+      </div>
+      <div class="medida">
+        <span>Lucro estimado</span>
+        <strong>${escapar(faixaLucro(item))}</strong>
+        <small>${lucroExtra}</small>
       </div>
       <div class="medida ${escapar(item.competicaoFaixa)}">
         <span>Competição</span>
@@ -131,8 +148,7 @@ function cartao(item) {
     </div>
     <p class="leitura">${escapar(item.explicacao)}</p>
     <p class="disputa">${escapar(item.explicacaoDisputa || "")}</p>
-    ${listaItens(item.itensNoPerfil, "Itens que seguraram essa licitação no filtro")}
-    ${listaItens(item.itensFora, "Itens deixados de lado")}
+    ${listaItens(item.itensNoPerfil, "Itens do edital")}
     <div class="links">
       <a href="${escapar(item.linkPncp)}" target="_blank" rel="noreferrer">Abrir no PNCP</a>
       ${origem}
@@ -149,8 +165,8 @@ function desenhar(dados) {
       : `<div class="vazio"><h2>Nada passou nos filtros</h2><p>Alargue o período ou relaxe valor, competição e dificuldade.</p></div>`;
   const cortes = dados.descartes.length
     ? `<section class="descartes">
-        <h2>A leitura deixou de fora</h2>
-        <p>Estes editais passaram perto do filtro e foram cortados. É aqui que compra de equipamento sai quando o tema é software.</p>
+        <h2>Ficaram de fora</h2>
+        <p>Editais parecidos com o filtro, que não entraram na lista.</p>
         <div class="descarte">
           ${dados.descartes.map((item) => `<article>
             <h3>${escapar(item.objeto)}</h3>

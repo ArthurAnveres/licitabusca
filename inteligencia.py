@@ -135,7 +135,7 @@ PERFIS: dict[str, Perfil] = {
     "software": _perfil(
         id="software",
         nome="Software e sistemas",
-        resumo="Desenvolvimento, licença, sustentação e SaaS. Não entra computador, mouse, teclado nem periférico.",
+        resumo="Desenvolvimento, licença, sustentação e SaaS.",
         apelidos={"software", "sistema", "sistemas", "aplicativo", "aplicativos", "saas", "ti", "informatica"},
         fortes=[
             "desenvolvimento de software",
@@ -271,7 +271,7 @@ PERFIS: dict[str, Perfil] = {
     "obras": _perfil(
         id="obras",
         nome="Obras e engenharia",
-        resumo="Execução de obra, reforma, pavimentação e engenharia. Não entra material solto nem mão de obra de outro serviço.",
+        resumo="Execução de obra, reforma, pavimentação e engenharia.",
         apelidos={"obra", "obras", "engenharia", "reforma", "construcao", "pavimentacao"},
         fortes=[
             "execucao de obra",
@@ -333,7 +333,7 @@ PERFIS: dict[str, Perfil] = {
     "alimentacao": _perfil(
         id="alimentacao",
         nome="Alimentação",
-        resumo="Gênero alimentício, refeição e merenda. Não entra medicamento nem obra.",
+        resumo="Gênero alimentício, refeição e merenda.",
         apelidos={"alimentacao", "alimento", "alimentos", "merenda", "refeicao"},
         fortes=[
             "genero alimenticio",
@@ -351,7 +351,7 @@ PERFIS: dict[str, Perfil] = {
     "limpeza": _perfil(
         id="limpeza",
         nome="Limpeza e conservação",
-        resumo="Serviço contínuo de limpeza e conservação. Compra avulsa de produto de limpeza fica de fora.",
+        resumo="Serviço contínuo de limpeza e conservação.",
         apelidos={"limpeza", "conservacao", "asseio", "zeladoria"},
         fortes=[
             "servico de limpeza",
@@ -378,7 +378,7 @@ PERFIS: dict[str, Perfil] = {
     "consultoria": _perfil(
         id="consultoria",
         nome="Consultoria",
-        resumo="Consultoria, assessoria e estudo técnico. Fornecimento de material não entra.",
+        resumo="Consultoria, assessoria e estudo técnico.",
         apelidos={"consultoria", "assessoria", "estudo"},
         fortes=[
             "servico de consultoria",
@@ -405,7 +405,7 @@ PERFIS: dict[str, Perfil] = {
     "veiculos": _perfil(
         id="veiculos",
         nome="Veículos",
-        resumo="Compra ou locação do veículo. Peça, pneu e óleo ficam de fora.",
+        resumo="Compra ou locação de veículo.",
         apelidos={"veiculo", "veiculos", "automovel", "caminhao", "onibus"},
         fortes=[
             "locacao de veiculos",
@@ -426,7 +426,7 @@ PERFIS: dict[str, Perfil] = {
     "mobiliario": _perfil(
         id="mobiliario",
         nome="Mobiliário",
-        resumo="Cadeira, mesa, armário e mobiliário. Equipamento de informática não entra.",
+        resumo="Cadeira, mesa, armário e mobiliário.",
         apelidos={"mobiliario", "cadeira", "mesa", "armario"},
         fortes=["mobiliario", "cadeira", "cadeiras", "mesa de escritorio", "armario", "estante", "arquivo de aco"],
         fracas=["mesa", "movel", "moveis"],
@@ -649,17 +649,11 @@ def _explicar(
     ausentes: list[str],
 ) -> str:
     if decisao == "relevante":
-        frases = [f"O objeto principal é {perfil.nome.lower()}."]
+        frases = [f"Combina com {perfil.nome.lower()}."]
         if sinais.fortes:
-            frases.append(f"Encontrei “{_lista_natural(sinais.fortes)}”.")
-        if relevantes:
-            frases.append(f"Nos itens, pesa “{_cortar(relevantes[0].descricao, 90)}”.")
-        if fora:
-            frases.append(
-                f"Deixei de lado {_lista_natural([_cortar(i.descricao, 40) for i in fora[:2]])}, porque não é o núcleo do contrato."
-            )
-        if sinais.incidentais:
-            frases.append("Menção acessória, como sistema operacional ou pacote de escritório, não contou.")
+            frases.append(f"Termo encontrado: {_lista_natural(sinais.fortes)}.")
+        elif relevantes:
+            frases.append(f"Item principal: {_cortar(relevantes[0].descricao, 90)}.")
         return " ".join(frases)
 
     if ausentes:
@@ -671,13 +665,8 @@ def _explicar(
     for item in fora:
         duras.extend(item.sinais.duras)
     nomes = _lista_natural(duras)
-    if nomes and (sinais.incidentais or sinais.fortes):
-        return (
-            f"O contrato gira em torno de {nomes}, não de {perfil.nome.lower()}. "
-            "Uma licença, um sistema operacional ou um software de fábrica citado no meio não muda o objeto."
-        )
     if nomes:
-        return f"O contrato gira em torno de {nomes}, não de {perfil.nome.lower()}."
+        return f"O objeto principal é {nomes}."
     if leu_itens and fora and not relevantes:
         return f"Os itens descrevem outra coisa: “{_cortar(fora[0].descricao, 100)}”."
     return f"O texto não descreve {perfil.nome.lower()} como objeto da contratação."

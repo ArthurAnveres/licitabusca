@@ -130,7 +130,7 @@ button[type="submit"]:disabled { opacity: 0.55; cursor: wait; }
 
 .medidas {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 18px;
   margin: 14px 0 4px;
   padding-top: 12px;
@@ -169,6 +169,10 @@ button[type="submit"]:disabled { opacity: 0.55; cursor: wait; }
 .descarte p { margin: 0; color: var(--suave); }
 
 .erro { margin: 0; background: var(--barro-fundo); border-color: #e7c6c1; color: var(--barro); }
+
+@media (max-width: 900px) {
+  .medidas { grid-template-columns: 1fr 1fr; }
+}
 
 @media (max-width: 800px) {
   .grade { grid-template-columns: 1fr 1fr; }

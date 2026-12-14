@@ -51,7 +51,40 @@ def exclusivo_me(itens: list[dict]) -> bool:
     return exclusivos >= max(1, len(itens) / 2)
 
 
-def avaliar(edital: dict, itens: list[dict], leitura) -> dict:
+# Desconto típico até o lance vencedor. Disputa mais cheia costuma fechar mais abaixo do teto.
+_DESCONTO = {"baixa": 0.08, "media": 0.16, "alta": 0.28}
+
+# O que sobra do valor contratado depois de imposto e custo direto de entrega.
+_MARGEM = {
+    "software": (0.18, 0.32),
+    "obras": (0.08, 0.15),
+    "saude": (0.10, 0.18),
+    "alimentacao": (0.08, 0.15),
+    "limpeza": (0.10, 0.18),
+    "consultoria": (0.22, 0.38),
+    "veiculos": (0.06, 0.12),
+    "mobiliario": (0.12, 0.22),
+}
+_MARGEM_PADRAO = (0.12, 0.22)
+# Registro de preços não é pedido fechado. Esta fração é o consumo esperado do teto.
+_USO_REGISTRO = 0.35
+
+
+def _lucro(valor: float, faixa: str, perfil_id: str, srp: bool) -> dict:
+    if valor <= 0:
+        return {"lucroMin": 0.0, "lucroMax": 0.0, "lucroInformado": False}
+    piso, teto = _MARGEM.get(perfil_id, _MARGEM_PADRAO)
+    base = valor * (1 - _DESCONTO.get(faixa, 0.16))
+    if srp:
+        base *= _USO_REGISTRO
+    return {
+        "lucroMin": round(base * piso, 2),
+        "lucroMax": round(base * teto, 2),
+        "lucroInformado": True,
+    }
+
+
+def avaliar(edital: dict, itens: list[dict], leitura, perfil_id: str = "") -> dict:
     competicao = 28
     dificuldade = 30
     motivos_c: list[str] = []
@@ -100,7 +133,7 @@ def avaliar(edital: dict, itens: list[dict], leitura) -> dict:
 
     if edital.get("srp"):
         competicao += 8
-        motivos_c.append("Registro de preços amplia o interesse, mas o valor não é pedido firme.")
+        motivos_c.append("Registro de preços amplia o interesse. A compra sai sob demanda.")
 
     if valor >= 5_000_000:
         competicao += 14
@@ -166,4 +199,5 @@ def avaliar(edital: dict, itens: list[dict], leitura) -> dict:
         "diasRestantes": None if dias is None else round(dias, 1),
         "exclusivoMe": exclusivo_me(itens),
         "explicacaoDisputa": " ".join((motivos_c + motivos_d)[:3]) or f"Competição {rotulo_c} e dificuldade {rotulo_d}, pela modalidade e pelo valor.",
+        **_lucro(valor, faixa_c, perfil_id, bool(edital.get("srp"))),
     }
