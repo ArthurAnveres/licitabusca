@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from inteligencia import PERFIS, classificar, triagem
@@ -139,7 +140,9 @@ def executar(pedido: dict, progresso=None) -> dict:
     )
 
     aviso = meta.get("aviso") or ""
-    for indice, (edital, capa) in enumerate(ambiguos):
+
+    def ler_itens(par):
+        edital, capa = par
         orgao = edital.get("orgaoEntidade") or {}
         cnpj = orgao.get("cnpj")
         ano = edital.get("anoCompra")
@@ -150,14 +153,19 @@ def executar(pedido: dict, progresso=None) -> dict:
                 itens = buscar_itens(str(cnpj), int(ano), int(sequencial))
             except (LimiteAtingido, ErroPncp):
                 itens = []
-        if not _aceitar(edital, capa, itens or None, pedido, perfil_id, confirmados, descartes):
-            puladas += 1
-        publicar(
-            meta["lidas"],
-            meta["totalNoPortal"],
-            f"conferindo itens {indice + 1} de {len(ambiguos)}",
-            aviso,
-        )
+        return edital, capa, itens
+
+    if ambiguos:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for indice, (edital, capa, itens) in enumerate(pool.map(ler_itens, ambiguos), start=1):
+                if not _aceitar(edital, capa, itens or None, pedido, perfil_id, confirmados, descartes):
+                    puladas += 1
+                publicar(
+                    meta["lidas"],
+                    meta["totalNoPortal"],
+                    f"conferindo itens {indice + 1} de {len(ambiguos)}",
+                    aviso,
+                )
 
     return foto(meta["lidas"], meta["totalNoPortal"], aviso, False)
 

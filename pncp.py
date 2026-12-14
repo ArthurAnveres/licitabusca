@@ -6,6 +6,7 @@ import hashlib
 import json
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -25,8 +26,8 @@ MODALIDADES = {
 }
 
 _trava = threading.Lock()
-_ultima = 0.0
-_INTERVALO = 1.6
+_vagas = threading.Semaphore(4)
+_pausa_ate = 0.0
 CACHE_DIR = Path(__file__).resolve().parent / ".cache" / "pncp"
 CACHE_TTL = 6 * 60 * 60
 _AUSENTE = object()
@@ -85,57 +86,70 @@ def _espera_limite(erro: HTTPError, tentativa: int) -> float:
     return min(max(espera, 15), 50)
 
 
+def _aguardar_pausa() -> None:
+    while True:
+        with _trava:
+            falta = _pausa_ate - time.monotonic()
+        if falta <= 0:
+            return
+        time.sleep(min(falta, 1))
+
+
+def _registrar_pausa(segundos: float) -> None:
+    global _pausa_ate
+    with _trava:
+        _pausa_ate = max(_pausa_ate, time.monotonic() + segundos)
+
+
+def _baixar(url: str):
+    req = Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "LicitaBusca/1.0 (consulta publica)",
+        },
+    )
+    with urlopen(req, timeout=30) as resposta:
+        if resposta.status == 204:
+            return None
+        texto = resposta.read().decode("utf-8")
+        return json.loads(texto) if texto.strip() else None
+
+
 def _get_json(url: str, tentativas: int = 3):
     guardado = _ler_cache(url)
     if guardado is not _AUSENTE:
         return guardado
 
-    global _ultima
     falhas_rede = 0
     pausas = 0
     while True:
-        with _trava:
-            agora = time.monotonic()
-            folga = _INTERVALO - (agora - _ultima)
-            if folga > 0:
-                time.sleep(folga)
-            _ultima = time.monotonic()
-            req = Request(
-                url,
-                headers={
-                    "Accept": "application/json",
-                    "User-Agent": "LicitaBusca/1.0 (consulta publica)",
-                },
-            )
+        _aguardar_pausa()
+        with _vagas:
             try:
-                with urlopen(req, timeout=30) as resposta:
-                    if resposta.status == 204:
-                        corpo = None
-                    else:
-                        texto = resposta.read().decode("utf-8")
-                        corpo = json.loads(texto) if texto.strip() else None
+                corpo = _baixar(url)
+                break
             except HTTPError as erro:
                 if erro.code == 204:
                     corpo = None
-                elif erro.code == 429:
+                    break
+                if erro.code == 429:
                     pausa = _espera_limite(erro, min(pausas, 2))
                     pausas += 1
                     print(f"[licitabusca] PNCP pediu pausa de {int(pausa)}s")
-                    time.sleep(pausa)
-                    _ultima = time.monotonic()
+                    _registrar_pausa(pausa)
                     continue
-                else:
-                    raise ErroPncp("O PNCP não respondeu esta consulta. Tente de novo em instantes.") from erro
+                raise ErroPncp("O PNCP não respondeu esta consulta. Tente de novo em instantes.") from erro
             except URLError as erro:
                 falhas_rede += 1
                 if falhas_rede < tentativas:
-                    time.sleep(3)
+                    time.sleep(1)
                     continue
                 raise ErroPncp("Não foi possível alcançar o PNCP.") from erro
             except json.JSONDecodeError as erro:
                 raise ErroPncp("O PNCP devolveu uma resposta que não é JSON.") from erro
-        _gravar_cache(url, corpo)
-        return corpo
+    _gravar_cache(url, corpo)
+    return corpo
 
 
 def _fatiar_datas(inicio: datetime, fim: datetime):
@@ -149,6 +163,33 @@ def _fatiar_datas(inicio: datetime, fim: datetime):
         começo = max(inicio, cursor - timedelta(days=6))
         yield começo, cursor
         cursor = começo - timedelta(days=1)
+
+
+def _url_publicacao(começo: datetime, ate: datetime, modalidade: int, pagina: int, uf: str) -> str:
+    params = {
+        "dataInicial": começo.strftime("%Y%m%d"),
+        "dataFinal": ate.strftime("%Y%m%d"),
+        "codigoModalidadeContratacao": modalidade,
+        "pagina": pagina,
+        "tamanhoPagina": 50,
+    }
+    if uf:
+        params["uf"] = uf
+    return CONSULTA + "?" + urlencode(params)
+
+
+def _absorver(pacote, vistos, editais) -> list[dict]:
+    novos = []
+    if not pacote:
+        return novos
+    for item in pacote.get("data") or []:
+        chave = item.get("numeroControlePNCP") or id(item)
+        if chave in vistos:
+            continue
+        vistos.add(chave)
+        editais.append(item)
+        novos.append(item)
+    return novos
 
 
 def buscar_publicacoes(
@@ -167,44 +208,32 @@ def buscar_publicacoes(
 
     for começo, ate in _fatiar_datas(inicio, fim):
         for modalidade in modalidades:
-            pagina = 1
-            while True:
-                params = {
-                    "dataInicial": começo.strftime("%Y%m%d"),
-                    "dataFinal": ate.strftime("%Y%m%d"),
-                    "codigoModalidadeContratacao": modalidade,
-                    "pagina": pagina,
-                    "tamanhoPagina": 50,
-                }
-                if uf:
-                    params["uf"] = uf
-                url = CONSULTA + "?" + urlencode(params)
-                consultas += 1
-                pacote = _get_json(url)
-                if not pacote:
-                    break
-                if pagina == 1:
-                    total_portal += int(pacote.get("totalRegistros") or 0)
-                novos = []
-                for item in pacote.get("data") or []:
-                    chave = item.get("numeroControlePNCP") or id(item)
-                    if chave in vistos:
-                        continue
-                    vistos.add(chave)
-                    editais.append(item)
-                    novos.append(item)
+            def avisar(pagina: int, novos: list[dict]) -> None:
                 detalhe = f"semana {começo:%d/%m} a {ate:%d/%m}, página {pagina}"
                 if ao_lote:
                     ao_lote(novos, len(editais), total_portal, detalhe)
                 elif progresso:
                     progresso(len(editais), total_portal, detalhe)
-                total_paginas = int(pacote.get("totalPaginas") or 1)
-                if pagina >= total_paginas:
-                    break
-                if pagina >= 2000:
-                    aviso = "Uma semana do PNCP não encerrou a lista. O restante dessa semana ficou de fora."
-                    break
-                pagina += 1
+
+            consultas += 1
+            primeiro = _get_json(_url_publicacao(começo, ate, modalidade, 1, uf))
+            if not primeiro:
+                continue
+            total_portal += int(primeiro.get("totalRegistros") or 0)
+            avisar(1, _absorver(primeiro, vistos, editais))
+            total_paginas = min(int(primeiro.get("totalPaginas") or 1), 2000)
+            if total_paginas >= 2000:
+                aviso = "Uma semana do PNCP não encerrou a lista. O restante dessa semana ficou de fora."
+            if total_paginas <= 1:
+                continue
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                futuros = {
+                    pool.submit(_get_json, _url_publicacao(começo, ate, modalidade, pagina, uf)): pagina
+                    for pagina in range(2, total_paginas + 1)
+                }
+                consultas += len(futuros)
+                for futuro in as_completed(futuros):
+                    avisar(futuros[futuro], _absorver(futuro.result(), vistos, editais))
 
     if aviso and not editais:
         raise LimiteAtingido(MENSAGEM_LIMITE)
