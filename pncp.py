@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import socket
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -26,8 +27,22 @@ MODALIDADES = {
 }
 
 _trava = threading.Lock()
-_vagas = threading.Semaphore(4)
 _pausa_ate = 0.0
+_em_voo = 0
+_teto_vagas = 4
+_seguidas = 0
+
+_getaddrinfo = socket.getaddrinfo
+
+
+def _getaddrinfo_ipv4(host, port, family=0, type=0, proto=0, flags=0):
+    # No Render o IPv6 do PNCP fica pendurado e a leitura engasga.
+    if isinstance(host, str) and host.endswith("pncp.gov.br"):
+        family = socket.AF_INET
+    return _getaddrinfo(host, port, family, type, proto, flags)
+
+
+socket.getaddrinfo = _getaddrinfo_ipv4
 CACHE_DIR = Path(__file__).resolve().parent / ".cache" / "pncp"
 CACHE_TTL = 6 * 60 * 60
 _AUSENTE = object()
@@ -81,9 +96,9 @@ def _espera_limite(erro: HTTPError, tentativa: int) -> float:
         bruto = erro.headers.get("Retry-After") or ""
     try:
         espera = float(bruto)
-    except ValueError:
-        espera = 20 * (tentativa + 1)
-    return min(max(espera, 15), 50)
+    except (TypeError, ValueError):
+        espera = 2 * (2 ** min(tentativa, 2))
+    return min(max(espera, 1), 8)
 
 
 def _aguardar_pausa() -> None:
@@ -101,6 +116,31 @@ def _registrar_pausa(segundos: float) -> None:
         _pausa_ate = max(_pausa_ate, time.monotonic() + segundos)
 
 
+def _pegar_vaga() -> None:
+    global _em_voo
+    while True:
+        _aguardar_pausa()
+        with _trava:
+            if _em_voo < _teto_vagas:
+                _em_voo += 1
+                return
+        time.sleep(0.02)
+
+
+def _soltar_vaga(ok: bool) -> None:
+    global _em_voo, _teto_vagas, _seguidas
+    with _trava:
+        _em_voo = max(0, _em_voo - 1)
+        if ok:
+            _seguidas += 1
+            if _seguidas >= 16 and _teto_vagas < 4:
+                _teto_vagas += 1
+                _seguidas = 0
+        else:
+            _seguidas = 0
+            _teto_vagas = min(_teto_vagas, 2)
+
+
 def _baixar(url: str):
     req = Request(
         url,
@@ -109,7 +149,7 @@ def _baixar(url: str):
             "User-Agent": "LicitaBusca/1.0 (consulta publica)",
         },
     )
-    with urlopen(req, timeout=30) as resposta:
+    with urlopen(req, timeout=15) as resposta:
         if resposta.status == 204:
             return None
         texto = resposta.read().decode("utf-8")
@@ -124,30 +164,35 @@ def _get_json(url: str, tentativas: int = 3):
     falhas_rede = 0
     pausas = 0
     while True:
-        _aguardar_pausa()
-        with _vagas:
-            try:
-                corpo = _baixar(url)
+        _pegar_vaga()
+        try:
+            corpo = _baixar(url)
+            _soltar_vaga(True)
+            break
+        except HTTPError as erro:
+            if erro.code == 204:
+                corpo = None
+                _soltar_vaga(True)
                 break
-            except HTTPError as erro:
-                if erro.code == 204:
-                    corpo = None
-                    break
-                if erro.code == 429:
-                    pausa = _espera_limite(erro, min(pausas, 2))
-                    pausas += 1
-                    print(f"[licitabusca] PNCP pediu pausa de {int(pausa)}s")
-                    _registrar_pausa(pausa)
-                    continue
-                raise ErroPncp("O PNCP não respondeu esta consulta. Tente de novo em instantes.") from erro
-            except URLError as erro:
-                falhas_rede += 1
-                if falhas_rede < tentativas:
-                    time.sleep(1)
-                    continue
-                raise ErroPncp("Não foi possível alcançar o PNCP.") from erro
-            except json.JSONDecodeError as erro:
-                raise ErroPncp("O PNCP devolveu uma resposta que não é JSON.") from erro
+            if erro.code == 429:
+                pausa = _espera_limite(erro, min(pausas, 2))
+                pausas += 1
+                print(f"[licitabusca] PNCP pediu pausa de {int(pausa)}s")
+                _soltar_vaga(False)
+                _registrar_pausa(pausa)
+                continue
+            _soltar_vaga(False)
+            raise ErroPncp("O PNCP não respondeu esta consulta. Tente de novo em instantes.") from erro
+        except URLError as erro:
+            falhas_rede += 1
+            _soltar_vaga(False)
+            if falhas_rede < tentativas:
+                time.sleep(1)
+                continue
+            raise ErroPncp("Não foi possível alcançar o PNCP.") from erro
+        except json.JSONDecodeError as erro:
+            _soltar_vaga(False)
+            raise ErroPncp("O PNCP devolveu uma resposta que não é JSON.") from erro
     _gravar_cache(url, corpo)
     return corpo
 
